@@ -1,11 +1,18 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
+    Building2,
+    Calculator,
     ChartNoAxesColumn,
+    ChefHat,
     FolderGit2,
     LayoutGrid,
+    Map,
+    Ruler,
     Settings,
+    Shirt,
     ShoppingCart,
+    Tags,
     User,
     Warehouse,
 } from 'lucide-react';
@@ -23,14 +30,19 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import type { NavItem, PageAccess } from '@/types';
+import type { Auth, NavItem, OrganizationType, PageAccess } from '@/types';
 
 type ProtectedNavItem = NavItem & {
     access?: keyof PageAccess;
+    organizationTypes?: OrganizationType[];
 };
 
 type PageProps = {
+    auth: Auth;
     access?: PageAccess;
+    organization?: {
+        type: OrganizationType;
+    } | null;
 };
 
 const mainNavItems: ProtectedNavItem[] = [
@@ -59,6 +71,48 @@ const mainNavItems: ProtectedNavItem[] = [
         access: 'warehouse',
     },
     {
+        title: 'Карточки блюд',
+        href: '/cafe/menu-cards',
+        icon: ChefHat,
+        access: 'cafe_menu_cards',
+        organizationTypes: ['cafe'],
+    },
+    {
+        title: 'Калькуляция',
+        href: '/cafe/recipe-costing',
+        icon: Calculator,
+        access: 'cafe_recipe_costing',
+        organizationTypes: ['cafe'],
+    },
+    {
+        title: 'Карта зала',
+        href: '/cafe/floor-plan',
+        icon: Map,
+        access: 'cafe_floor_plan',
+        organizationTypes: ['cafe'],
+    },
+    {
+        title: 'Ассортимент',
+        href: '/clothing/assortment',
+        icon: Shirt,
+        access: 'clothing_assortment',
+        organizationTypes: ['clothing_store'],
+    },
+    {
+        title: 'Размеры',
+        href: '/clothing/sizes',
+        icon: Ruler,
+        access: 'clothing_sizes',
+        organizationTypes: ['clothing_store'],
+    },
+    {
+        title: 'Коллекции',
+        href: '/clothing/collections',
+        icon: Tags,
+        access: 'clothing_collections',
+        organizationTypes: ['clothing_store'],
+    },
+    {
         title: 'Отчеты',
         href: '/reports/sales',
         icon: ChartNoAxesColumn,
@@ -69,6 +123,14 @@ const mainNavItems: ProtectedNavItem[] = [
         href: '/settings/access',
         icon: Settings,
         access: 'settings_access',
+    },
+];
+
+const platformAdminNavItems: NavItem[] = [
+    {
+        title: 'Организации',
+        href: '/admin/organizations',
+        icon: Building2,
     },
 ];
 
@@ -86,10 +148,25 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { access = {} } = usePage<PageProps>().props;
-    const visibleMainNavItems = mainNavItems.filter(
-        (item) => !item.access || access[item.access] !== false,
-    );
+    const {
+        auth,
+        access = {},
+        organization = null,
+    } = usePage<PageProps>().props;
+    const organizationType = organization?.type;
+    const visibleMainNavItems =
+        auth.user.role === 'platform_admin'
+            ? platformAdminNavItems
+            : mainNavItems.filter((item) => {
+                  const hasPageAccess =
+                      !item.access || access[item.access] !== false;
+                  const matchesOrganizationType =
+                      !item.organizationTypes ||
+                      (organizationType !== undefined &&
+                          item.organizationTypes.includes(organizationType));
+
+                  return hasPageAccess && matchesOrganizationType;
+              });
 
     return (
         <Sidebar collapsible="icon" variant="inset">

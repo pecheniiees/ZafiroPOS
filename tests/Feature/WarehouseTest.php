@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Organization;
 use App\Models\User;
 use App\Models\WarehouseItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -36,6 +37,37 @@ class WarehouseTest extends TestCase
             ->get(route('warehouse.index'));
 
         $response->assertOk();
+    }
+
+    public function test_warehouse_lists_only_current_organization_items(): void
+    {
+        $user = User::factory()->create();
+        $otherOrganization = Organization::factory()->create();
+
+        $ownItem = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
+            'name' => 'Tenant item',
+            'barcode' => '2000000000008',
+            'quantity' => 5,
+            'purchase_price' => 50,
+            'sale_price' => 80,
+        ]);
+        WarehouseItem::query()->create([
+            'organization_id' => $otherOrganization->id,
+            'name' => 'Other tenant item',
+            'barcode' => '2000000000015',
+            'quantity' => 5,
+            'purchase_price' => 50,
+            'sale_price' => 80,
+        ]);
+
+        $this
+            ->actingAs($user)
+            ->get(route('warehouse.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('items.0.id', $ownItem->id)
+                ->missing('items.1'));
     }
 
     public function test_item_can_be_created_with_generated_barcode(): void
@@ -82,6 +114,7 @@ class WarehouseTest extends TestCase
             ->image('old.jpg')
             ->store('warehouse-items', 'public');
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Товар',
             'barcode' => '2000000000008',
             'image_path' => $oldImage,
@@ -136,6 +169,7 @@ class WarehouseTest extends TestCase
     {
         $user = User::factory()->create();
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Товар',
             'barcode' => '2000000000008',
             'quantity' => 5,
@@ -170,6 +204,7 @@ class WarehouseTest extends TestCase
     {
         $user = User::factory()->create();
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Товар',
             'barcode' => '2000000000008',
             'quantity' => 2,

@@ -48,6 +48,7 @@ class PosTest extends TestCase
             'opening_cash_amount' => 100,
         ]);
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Кофе',
             'barcode' => '2000000000008',
             'quantity' => 10,
@@ -102,6 +103,7 @@ class PosTest extends TestCase
             'opening_cash_amount' => 0,
         ]);
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Чай',
             'barcode' => '2000000000015',
             'quantity' => 4,
@@ -142,6 +144,7 @@ class PosTest extends TestCase
             'opening_cash_amount' => 0,
         ]);
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Товар',
             'barcode' => '2000000000008',
             'quantity' => 1,
@@ -175,6 +178,7 @@ class PosTest extends TestCase
     {
         $user = User::factory()->create();
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Товар',
             'barcode' => '2000000000008',
             'quantity' => 2,
@@ -225,6 +229,7 @@ class PosTest extends TestCase
         $this->assertSame('100.00', $shift->opening_cash_amount);
 
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Кофе',
             'barcode' => '2000000000008',
             'quantity' => 10,

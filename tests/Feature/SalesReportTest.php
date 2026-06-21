@@ -32,6 +32,7 @@ class SalesReportTest extends TestCase
     {
         $user = User::factory()->create();
         $item = WarehouseItem::query()->create([
+            'organization_id' => $user->organization_id,
             'name' => 'Кофе',
             'barcode' => '2000000000008',
             'quantity' => 10,

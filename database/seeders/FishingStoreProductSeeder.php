@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Organization;
 use App\Models\WarehouseItem;
 use App\Models\WarehouseMovement;
 use Illuminate\Database\Seeder;
@@ -9,16 +10,20 @@ use InvalidArgumentException;
 
 class FishingStoreProductSeeder extends Seeder
 {
-    public function run(): void
+    public function run(?int $organizationId = null): void
     {
+        $organizationId ??= $this->resolveOrganizationId();
+
         foreach ($this->products() as $index => $product) {
             $barcode = $this->ean13('290'.str_pad((string) ($index + 1), 9, '0', STR_PAD_LEFT));
             $item = WarehouseItem::query()->firstOrNew([
+                'organization_id' => $organizationId,
                 'barcode' => $barcode,
             ]);
             $isNew = ! $item->exists;
 
             $item->fill([
+                'organization_id' => $organizationId,
                 'name' => $product['name'],
                 'purchase_price' => $product['purchase_price'],
                 'sale_price' => $product['sale_price'],
@@ -32,12 +37,24 @@ class FishingStoreProductSeeder extends Seeder
 
             if ($isNew && $product['quantity'] > 0) {
                 $item->movements()->create([
+                    'organization_id' => $organizationId,
                     'type' => WarehouseMovement::TYPE_RECEIPT,
                     'quantity' => $product['quantity'],
                     'comment' => 'Начальный остаток из сидера рыболовного магазина',
                 ]);
             }
         }
+    }
+
+    private function resolveOrganizationId(): int
+    {
+        $organizationId = (int) Organization::query()->value('id');
+
+        if ($organizationId === 0) {
+            throw new InvalidArgumentException('Create an organization before seeding products.');
+        }
+
+        return $organizationId;
     }
 
     /**

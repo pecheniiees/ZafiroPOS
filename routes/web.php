@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\OrganizationController as AdminOrganizationController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosShiftController;
 use App\Http\Controllers\SalesReportController;
@@ -7,8 +8,10 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseController;
 use App\Models\PosSale;
 use App\Models\PosShift;
+use App\Models\User;
 use App\Models\WarehouseItem;
 use App\Support\AccessPages;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -16,10 +19,23 @@ use Inertia\Inertia;
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', function () {
+    Route::get('dashboard', function (Request $request) {
+        $user = $request->user();
+
+        if ($user instanceof User && $user->isPlatformAdministrator()) {
+            return to_route('admin.organizations.index');
+        }
+
+        abort_unless($user instanceof User && $user->organization?->isEnabled(), 403);
+        abort_unless(AccessPages::canAccess($user, AccessPages::DASHBOARD), 403);
+
+        $organizationId = $user->organization_id;
+        abort_unless($organizationId !== null, 403);
+
         $today = Carbon::today();
 
         $recentSales = PosSale::query()
+            ->where('organization_id', $organizationId)
             ->latest('created_at')
             ->limit(5)
             ->get()
@@ -33,23 +49,32 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return Inertia::render('dashboard', [
             'summary' => [
-                'total_sales' => PosSale::query()->count(),
+                'total_sales' => PosSale::query()
+                    ->where('organization_id', $organizationId)
+                    ->count(),
                 'today_sales' => PosSale::query()
+                    ->where('organization_id', $organizationId)
                     ->whereDate('created_at', $today)
                     ->count(),
                 'revenue_today' => (float) PosSale::query()
+                    ->where('organization_id', $organizationId)
                     ->whereDate('created_at', $today)
                     ->sum('total_amount'),
-                'products' => WarehouseItem::query()->count(),
+                'products' => WarehouseItem::query()
+                    ->where('organization_id', $organizationId)
+                    ->count(),
                 'active_shifts' => PosShift::query()
+                    ->where('organization_id', $organizationId)
                     ->whereNull('closed_at')
                     ->count(),
                 'low_stock_items' => WarehouseItem::query()
+                    ->where('organization_id', $organizationId)
                     ->where('quantity', '<', 10)
                     ->count(),
             ],
             'recentSales' => $recentSales,
             'lowStockItems' => WarehouseItem::query()
+                ->where('organization_id', $organizationId)
                 ->where('quantity', '<', 10)
                 ->orderBy('quantity')
                 ->limit(5)
@@ -60,8 +85,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'quantity' => $item->quantity,
                 ]),
         ]);
-    })->middleware('page.access:'.AccessPages::DASHBOARD)->name('dashboard');
+    })->name('dashboard');
 
+    Route::middleware('platform.admin')
+        ->prefix('admin')
+        ->name('admin.')
+        ->group(function () {
+            Route::get('organizations', [AdminOrganizationController::class, 'index'])
+                ->name('organizations.index');
+            Route::post('organizations', [AdminOrganizationController::class, 'store'])
+                ->name('organizations.store');
+            Route::patch('organizations/{organization}', [AdminOrganizationController::class, 'update'])
+                ->name('organizations.update');
+            Route::patch('organizations/{organization}/enable', [AdminOrganizationController::class, 'enable'])
+                ->name('organizations.enable');
+            Route::patch('organizations/{organization}/disable', [AdminOrganizationController::class, 'disable'])
+                ->name('organizations.disable');
+        });
+});
+
+Route::middleware(['auth', 'verified', 'organization'])->group(function () {
     Route::middleware('page.access:'.AccessPages::POS)->group(function () {
         Route::get('pos', [PosController::class, 'index'])->name('pos.index');
         Route::post('pos/sales', [PosController::class, 'store'])->name('pos.sales.store');
@@ -88,6 +131,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('warehouse/{item}/receipt', [WarehouseController::class, 'receipt'])->name('warehouse.receipt');
         Route::post('warehouse/{item}/write-off', [WarehouseController::class, 'writeOff'])->name('warehouse.write-off');
     });
+
+    Route::inertia('cafe/menu-cards', 'business/cafe/menu-cards')
+        ->middleware('page.access:'.AccessPages::CAFE_MENU_CARDS)
+        ->name('cafe.menu-cards');
+
+    Route::inertia('cafe/recipe-costing', 'business/cafe/recipe-costing')
+        ->middleware('page.access:'.AccessPages::CAFE_RECIPE_COSTING)
+        ->name('cafe.recipe-costing');
+
+    Route::inertia('cafe/floor-plan', 'business/cafe/floor-plan')
+        ->middleware('page.access:'.AccessPages::CAFE_FLOOR_PLAN)
+        ->name('cafe.floor-plan');
+
+    Route::inertia('clothing/assortment', 'business/clothing/assortment')
+        ->middleware('page.access:'.AccessPages::CLOTHING_ASSORTMENT)
+        ->name('clothing.assortment');
+
+    Route::inertia('clothing/sizes', 'business/clothing/sizes')
+        ->middleware('page.access:'.AccessPages::CLOTHING_SIZES)
+        ->name('clothing.sizes');
+
+    Route::inertia('clothing/collections', 'business/clothing/collections')
+        ->middleware('page.access:'.AccessPages::CLOTHING_COLLECTIONS)
+        ->name('clothing.collections');
 });
 
 require __DIR__.'/settings.php';

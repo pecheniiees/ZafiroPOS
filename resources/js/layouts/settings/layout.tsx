@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ShieldCheck } from 'lucide-react';
+import { Building2, ShieldCheck } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,12 @@ const sidebarNavItems: ProtectedNavItem[] = [
         icon: null,
     },
     {
+        title: 'Организация',
+        href: '/settings/organization',
+        icon: Building2,
+        access: 'settings_access',
+    },
+    {
         title: 'Настройка доступа',
         href: '/settings/access',
         icon: ShieldCheck,
@@ -54,7 +60,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
         <div className="px-4 py-6">
             <Heading
                 title="Настройки"
-                description="Профиль, безопасность и доступ к разделам системы"
+                description="Профиль, безопасность, организация и доступ к разделам системы"
             />
 
             <div className="flex flex-col lg:flex-row lg:space-x-12">

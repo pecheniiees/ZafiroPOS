@@ -12,8 +12,10 @@ class SalesReportController extends Controller
 {
     public function index(Request $request): Response
     {
+        $organizationId = $this->organizationId($request);
         $userId = $request->user()?->getAuthIdentifier();
         $currentShift = PosShift::query()
+            ->where('organization_id', $organizationId)
             ->where('user_id', $userId)
             ->whereNull('closed_at')
             ->latest('opened_at')
@@ -21,6 +23,7 @@ class SalesReportController extends Controller
 
         $sales = PosSale::query()
             ->with(['cashier:id,name', 'items:id,pos_sale_id,quantity', 'shift:id,opened_at,closed_at'])
+            ->where('organization_id', $organizationId)
             ->when($currentShift, fn ($query) => $query->where(function ($query) use ($currentShift): void {
                 $query
                     ->whereNull('pos_shift_id')

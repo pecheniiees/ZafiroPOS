@@ -14,17 +14,21 @@ use Inertia\Response;
 
 class AccessController extends Controller
 {
-    public function edit(): Response
+    public function edit(Request $request): Response
     {
+        $organization = $this->organization($request);
+
         return Inertia::render('settings/access', [
             'roles' => $this->roleOptions(),
-            'pages' => AccessPages::pages(),
-            'permissions' => $this->permissions(),
+            'pages' => AccessPages::pages($organization->type),
+            'permissions' => $this->permissions($organization->id, $organization->type),
         ]);
     }
 
     public function update(Request $request): RedirectResponse
     {
+        $organization = $this->organization($request);
+
         $validated = $request->validate([
             'permissions' => ['required', 'array'],
         ]);
@@ -32,13 +36,14 @@ class AccessController extends Controller
         /** @var array<string, mixed> $permissions */
         $permissions = $validated['permissions'];
 
-        DB::transaction(function () use ($permissions): void {
+        DB::transaction(function () use ($permissions, $organization): void {
             foreach (User::roles() as $role) {
-                foreach (AccessPages::keys() as $page) {
+                foreach (AccessPages::keys($organization->type) as $page) {
                     $allowed = (bool) ($permissions[$role][$page] ?? false);
 
                     RolePageAccess::query()->updateOrCreate(
                         [
+                            'organization_id' => $organization->id,
                             'role' => $role,
                             'page' => $page,
                         ],
@@ -70,9 +75,10 @@ class AccessController extends Controller
     /**
      * @return array<string, array<string, bool>>
      */
-    private function permissions(): array
+    private function permissions(int $organizationId, string $organizationType): array
     {
         $storedPermissions = RolePageAccess::query()
+            ->where('organization_id', $organizationId)
             ->get(['role', 'page', 'allowed'])
             ->mapWithKeys(fn (RolePageAccess $access): array => [
                 "{$access->role}:{$access->page}" => $access->allowed,
@@ -80,7 +86,7 @@ class AccessController extends Controller
         $permissions = [];
 
         foreach (User::roles() as $role) {
-            foreach (AccessPages::keys() as $page) {
+            foreach (AccessPages::keys($organizationType) as $page) {
                 $permissions[$role][$page] = $role === User::ROLE_ADMINISTRATOR
                     ? true
                     : (bool) ($storedPermissions["{$role}:{$page}"] ?? true);

@@ -54,6 +54,12 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'platform_admin' => [
+        'name' => env('PLATFORM_ADMIN_NAME', 'Главный администратор'),
+        'email' => env('PLATFORM_ADMIN_EMAIL', 'admin@zafiro.local'),
+        'password' => env('PLATFORM_ADMIN_PASSWORD', 'password'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

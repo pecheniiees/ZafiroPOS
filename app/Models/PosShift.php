@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $organization_id
  * @property int|null $user_id
  * @property Carbon $opened_at
  * @property Carbon|null $closed_at
@@ -25,9 +26,34 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['user_id', 'opened_at', 'closed_at', 'opening_cash_amount', 'cash_sales_amount', 'card_sales_amount', 'total_sales_amount', 'sales_count', 'expected_cash_amount', 'closing_cash_amount', 'difference_amount', 'comment'])]
+#[Fillable(['organization_id', 'user_id', 'opened_at', 'closed_at', 'opening_cash_amount', 'cash_sales_amount', 'card_sales_amount', 'total_sales_amount', 'sales_count', 'expected_cash_amount', 'closing_cash_amount', 'difference_amount', 'comment'])]
 class PosShift extends Model
 {
+    protected static function booted(): void
+    {
+        static::creating(function (PosShift $shift): void {
+            if ($shift->organization_id !== null || $shift->user_id === null) {
+                return;
+            }
+
+            $organizationId = User::query()
+                ->whereKey($shift->user_id)
+                ->value('organization_id');
+
+            if ($organizationId !== null) {
+                $shift->organization_id = (int) $organizationId;
+            }
+        });
+    }
+
+    /**
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */

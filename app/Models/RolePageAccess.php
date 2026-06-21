@@ -8,13 +8,14 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $organization_id
  * @property string $role
  * @property string $page
  * @property bool $allowed
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['role', 'page', 'allowed'])]
+#[Fillable(['organization_id', 'role', 'page', 'allowed'])]
 class RolePageAccess extends Model
 {
     /**

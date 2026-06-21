@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Organization;
 use App\Models\WarehouseItem;
 use Database\Seeders\FishingStoreProductSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +14,8 @@ class FishingStoreProductSeederTest extends TestCase
 
     public function test_fishing_store_product_seeder_creates_initial_assortment(): void
     {
+        Organization::factory()->create();
+
         $this->seed(FishingStoreProductSeeder::class);
 
         $this->assertDatabaseCount('warehouse_items', 40);
@@ -27,6 +30,8 @@ class FishingStoreProductSeederTest extends TestCase
 
     public function test_fishing_store_product_seeder_does_not_duplicate_or_reset_stock(): void
     {
+        Organization::factory()->create();
+
         $this->seed(FishingStoreProductSeeder::class);
 
         $item = WarehouseItem::query()

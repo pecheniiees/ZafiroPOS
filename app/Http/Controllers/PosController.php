@@ -19,8 +19,10 @@ class PosController extends Controller
 {
     public function index(Request $request): Response
     {
+        $organizationId = $this->organizationId($request);
         $userId = $request->user()?->getAuthIdentifier();
         $currentShift = PosShift::query()
+            ->where('organization_id', $organizationId)
             ->where('user_id', $userId)
             ->whereNull('closed_at')
             ->latest('opened_at')
@@ -29,6 +31,7 @@ class PosController extends Controller
         return Inertia::render('pos/index', [
             'currentShift' => $currentShift ? $this->shiftPayload($currentShift) : null,
             'recentShifts' => PosShift::query()
+                ->where('organization_id', $organizationId)
                 ->where('user_id', $userId)
                 ->whereNotNull('closed_at')
                 ->latest('closed_at')
@@ -36,6 +39,7 @@ class PosController extends Controller
                 ->get()
                 ->map(fn (PosShift $shift): array => $this->shiftPayload($shift)),
             'products' => WarehouseItem::query()
+                ->where('organization_id', $organizationId)
                 ->where('quantity', '>', 0)
                 ->orderBy('name')
                 ->get()
@@ -49,6 +53,7 @@ class PosController extends Controller
                 ]),
             'recentSales' => PosSale::query()
                 ->with('items:id,pos_sale_id,quantity')
+                ->where('organization_id', $organizationId)
                 ->when(
                     $currentShift,
                     fn ($query) => $query->where('pos_shift_id', $currentShift->id),
@@ -70,11 +75,18 @@ class PosController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in([PosSale::PAYMENT_CASH, PosSale::PAYMENT_CARD])],
             'paid_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
-            'items.*.id' => ['required', 'integer', 'exists:warehouse_items,id'],
+            'items.*.id' => [
+                'required',
+                'integer',
+                Rule::exists('warehouse_items', 'id')
+                    ->where('organization_id', $organizationId),
+            ],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         ]);
 
@@ -86,8 +98,9 @@ class PosController extends Controller
             ]);
         }
 
-        $sale = DB::transaction(function () use ($request, $validated, $requestedItems): PosSale {
+        $sale = DB::transaction(function () use ($request, $validated, $requestedItems, $organizationId): PosSale {
             $shift = PosShift::query()
+                ->where('organization_id', $organizationId)
                 ->where('user_id', $request->user()?->getAuthIdentifier())
                 ->whereNull('closed_at')
                 ->lockForUpdate()
@@ -100,6 +113,7 @@ class PosController extends Controller
             }
 
             $items = WarehouseItem::query()
+                ->where('organization_id', $organizationId)
                 ->whereIn('id', array_keys($requestedItems))
                 ->lockForUpdate()
                 ->get()
@@ -137,9 +151,10 @@ class PosController extends Controller
             }
 
             $sale = PosSale::query()->create([
+                'organization_id' => $organizationId,
                 'user_id' => $request->user()?->getAuthIdentifier(),
                 'pos_shift_id' => $shift->id,
-                'number' => PosSale::makeNumber(),
+                'number' => PosSale::makeNumberForOrganization($organizationId),
                 'payment_method' => $paymentMethod,
                 'subtotal_amount' => $subtotal,
                 'total_amount' => $subtotal,
@@ -167,6 +182,7 @@ class PosController extends Controller
 
                 $item->decrement('quantity', $quantity);
                 $item->movements()->create([
+                    'organization_id' => $organizationId,
                     'type' => WarehouseMovement::TYPE_WRITE_OFF,
                     'quantity' => $quantity,
                     'comment' => "Продажа {$sale->number}",
@@ -224,15 +240,18 @@ class PosController extends Controller
     private function shiftPayload(PosShift $shift): array
     {
         $cashSales = (float) PosSale::query()
+            ->where('organization_id', $shift->organization_id)
             ->where('pos_shift_id', $shift->id)
             ->where('payment_method', PosSale::PAYMENT_CASH)
             ->sum('total_amount');
         $cardSales = (float) PosSale::query()
+            ->where('organization_id', $shift->organization_id)
             ->where('pos_shift_id', $shift->id)
             ->where('payment_method', PosSale::PAYMENT_CARD)
             ->sum('total_amount');
         $totalSales = $cashSales + $cardSales;
         $salesCount = PosSale::query()
+            ->where('organization_id', $shift->organization_id)
             ->where('pos_shift_id', $shift->id)
             ->count();
         $expectedCash = (float) $shift->opening_cash_amount + $cashSales;

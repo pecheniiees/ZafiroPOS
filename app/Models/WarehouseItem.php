@@ -4,11 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $organization_id
  * @property string $name
  * @property string $barcode
  * @property string|null $image_path
@@ -18,9 +20,17 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'barcode', 'image_path', 'quantity', 'purchase_price', 'sale_price'])]
+#[Fillable(['organization_id', 'name', 'barcode', 'image_path', 'quantity', 'purchase_price', 'sale_price'])]
 class WarehouseItem extends Model
 {
+    /**
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
     /**
      * @return HasMany<WarehouseMovement, $this>
      */
@@ -43,10 +53,20 @@ class WarehouseItem extends Model
 
     public static function makeBarcode(): string
     {
+        return self::makeBarcodeForOrganization(null);
+    }
+
+    public static function makeBarcodeForOrganization(?int $organizationId): string
+    {
         do {
             $base = '20'.str_pad((string) random_int(0, 9999999999), 10, '0', STR_PAD_LEFT);
             $barcode = $base.self::ean13Checksum($base);
-        } while (self::query()->where('barcode', $barcode)->exists());
+            $query = self::query()->where('barcode', $barcode);
+
+            if ($organizationId !== null) {
+                $query->where('organization_id', $organizationId);
+            }
+        } while ($query->exists());
 
         return $barcode;
     }

@@ -14,6 +14,7 @@ class UserController extends Controller
 {
     public function index(Request $request): Response
     {
+        $organizationId = $this->organizationId($request);
         $search = trim((string) $request->query('search', ''));
         $role = (string) $request->query('role', '');
 
@@ -22,6 +23,7 @@ class UserController extends Controller
         }
 
         $users = User::query()
+            ->where('organization_id', $organizationId)
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
                 $query
                     ->where('name', 'like', "%{$search}%")
@@ -64,6 +66,8 @@ class UserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
@@ -72,6 +76,7 @@ class UserController extends Controller
         ]);
 
         $user = User::query()->create([
+            'organization_id' => $organizationId,
             'name' => $validated['name'],
             'email' => $validated['email'],
             'role' => $validated['role'],
@@ -85,8 +90,11 @@ class UserController extends Controller
         return to_route('users.index');
     }
 
-    public function edit(User $user): Response
+    public function edit(Request $request, User $user): Response
     {
+        $organizationId = $this->organizationId($request);
+        $this->ensureSameOrganization($user->organization_id, $organizationId);
+
         return Inertia::render('users/edit', [
             'user' => $this->userPayload($user),
             'roles' => $this->roleOptions(),
@@ -95,6 +103,9 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+        $this->ensureSameOrganization($user->organization_id, $organizationId);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user)],

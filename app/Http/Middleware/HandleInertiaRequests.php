@@ -43,6 +43,24 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'organization' => /** @return array<string, mixed>|null */ function () use ($request): ?array {
+                $user = $request->user();
+
+                if (! $user instanceof User || ! $user->organization) {
+                    return null;
+                }
+
+                return [
+                    'id' => $user->organization->id,
+                    'name' => $user->organization->name,
+                    'slug' => $user->organization->slug,
+                    'type' => $user->organization->type,
+                    'type_label' => $user->organization->typeLabel(),
+                    'plan' => $user->organization->plan,
+                    'status' => $user->organization->status,
+                    'trial_ends_at' => $user->organization->trial_ends_at?->toDateString(),
+                ];
+            },
             'access' => fn () => $request->user() instanceof User
                 ? AccessPages::accessMap($request->user())
                 : [],

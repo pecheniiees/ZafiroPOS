@@ -13,19 +13,27 @@ class PosShiftController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+
         $validated = $request->validate([
             'opening_cash_amount' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
         ]);
 
         $userId = $request->user()?->getAuthIdentifier();
 
-        if (PosShift::query()->where('user_id', $userId)->whereNull('closed_at')->exists()) {
+        if (PosShift::query()
+            ->where('organization_id', $organizationId)
+            ->where('user_id', $userId)
+            ->whereNull('closed_at')
+            ->exists()
+        ) {
             throw ValidationException::withMessages([
                 'opening_cash_amount' => 'У вас уже есть открытая смена.',
             ]);
         }
 
         PosShift::query()->create([
+            'organization_id' => $organizationId,
             'user_id' => $userId,
             'opened_at' => now(),
             'opening_cash_amount' => $validated['opening_cash_amount'],
@@ -36,6 +44,9 @@ class PosShiftController extends Controller
 
     public function close(Request $request, PosShift $shift): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+        $this->ensureSameOrganization($shift->organization_id, $organizationId);
+
         $validated = $request->validate([
             'closing_cash_amount' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
             'comment' => ['nullable', 'string', 'max:500'],
@@ -49,8 +60,9 @@ class PosShiftController extends Controller
             ]);
         }
 
-        $shift = DB::transaction(function () use ($shift, $validated): PosShift {
+        $shift = DB::transaction(function () use ($shift, $validated, $organizationId): PosShift {
             $lockedShift = PosShift::query()
+                ->where('organization_id', $organizationId)
                 ->whereKey($shift->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -62,15 +74,18 @@ class PosShiftController extends Controller
             }
 
             $cashSales = (float) PosSale::query()
+                ->where('organization_id', $organizationId)
                 ->where('pos_shift_id', $lockedShift->id)
                 ->where('payment_method', PosSale::PAYMENT_CASH)
                 ->sum('total_amount');
             $cardSales = (float) PosSale::query()
+                ->where('organization_id', $organizationId)
                 ->where('pos_shift_id', $lockedShift->id)
                 ->where('payment_method', PosSale::PAYMENT_CARD)
                 ->sum('total_amount');
             $totalSales = $cashSales + $cardSales;
             $salesCount = PosSale::query()
+                ->where('organization_id', $organizationId)
                 ->where('pos_shift_id', $lockedShift->id)
                 ->count();
             $expectedCash = (float) $lockedShift->opening_cash_amount + $cashSales;

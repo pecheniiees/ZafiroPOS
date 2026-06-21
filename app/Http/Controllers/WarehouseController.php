@@ -16,10 +16,13 @@ use Inertia\Response;
 
 class WarehouseController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $organizationId = $this->organizationId($request);
+
         return Inertia::render('warehouse/index', [
             'items' => WarehouseItem::query()
+                ->where('organization_id', $organizationId)
                 ->orderBy('name')
                 ->get()
                 ->map(fn (WarehouseItem $item): array => [
@@ -34,6 +37,7 @@ class WarehouseController extends Controller
                 ]),
             'movements' => WarehouseMovement::query()
                 ->with('item:id,name,barcode')
+                ->where('organization_id', $organizationId)
                 ->latest()
                 ->limit(12)
                 ->get()
@@ -51,22 +55,30 @@ class WarehouseController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'barcode' => ['nullable', 'digits:13', Rule::unique('warehouse_items', 'barcode')],
+            'barcode' => [
+                'nullable',
+                'digits:13',
+                Rule::unique('warehouse_items', 'barcode')
+                    ->where('organization_id', $organizationId),
+            ],
             'image' => ['nullable', 'image', 'max:4096'],
             'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
             'purchase_price' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
             'sale_price' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
         ]);
 
-        DB::transaction(function () use ($request, $validated): void {
+        DB::transaction(function () use ($request, $validated, $organizationId): void {
             $quantity = (int) $validated['quantity'];
 
             $item = WarehouseItem::query()->create([
+                'organization_id' => $organizationId,
                 'name' => $validated['name'],
-                'barcode' => $validated['barcode'] ?: WarehouseItem::makeBarcode(),
-                'image_path' => $this->storeImage($request),
+                'barcode' => $validated['barcode'] ?: WarehouseItem::makeBarcodeForOrganization($organizationId),
+                'image_path' => $this->storeImage($request, $organizationId),
                 'quantity' => $quantity,
                 'purchase_price' => $validated['purchase_price'],
                 'sale_price' => $validated['sale_price'],
@@ -74,6 +86,7 @@ class WarehouseController extends Controller
 
             if ($quantity > 0) {
                 $item->movements()->create([
+                    'organization_id' => $organizationId,
                     'type' => WarehouseMovement::TYPE_RECEIPT,
                     'quantity' => $quantity,
                     'comment' => 'Начальный остаток',
@@ -86,9 +99,18 @@ class WarehouseController extends Controller
 
     public function update(Request $request, WarehouseItem $item): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+        $this->ensureSameOrganization($item->organization_id, $organizationId);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'barcode' => ['required', 'digits:13', Rule::unique('warehouse_items', 'barcode')->ignore($item->id)],
+            'barcode' => [
+                'required',
+                'digits:13',
+                Rule::unique('warehouse_items', 'barcode')
+                    ->where('organization_id', $organizationId)
+                    ->ignore($item->id),
+            ],
             'image' => ['nullable', 'image', 'max:4096'],
             'remove_image' => ['nullable', 'boolean'],
             'purchase_price' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
@@ -99,7 +121,7 @@ class WarehouseController extends Controller
 
         if ($request->hasFile('image')) {
             $this->deleteImage($item);
-            $imagePath = $this->storeImage($request);
+            $imagePath = $this->storeImage($request, $organizationId);
         } elseif ($request->boolean('remove_image')) {
             $this->deleteImage($item);
             $imagePath = null;
@@ -118,17 +140,21 @@ class WarehouseController extends Controller
 
     public function receipt(Request $request, WarehouseItem $item): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+        $this->ensureSameOrganization($item->organization_id, $organizationId);
         $validated = $this->validateMovement($request);
 
-        DB::transaction(function () use ($item, $validated): void {
+        DB::transaction(function () use ($item, $validated, $organizationId): void {
             $quantity = (int) $validated['quantity'];
             $lockedItem = WarehouseItem::query()
+                ->where('organization_id', $organizationId)
                 ->whereKey($item->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             $lockedItem->increment('quantity', $quantity);
             $lockedItem->movements()->create([
+                'organization_id' => $organizationId,
                 'type' => WarehouseMovement::TYPE_RECEIPT,
                 'quantity' => $quantity,
                 'comment' => $validated['comment'] ?? null,
@@ -140,11 +166,14 @@ class WarehouseController extends Controller
 
     public function writeOff(Request $request, WarehouseItem $item): RedirectResponse
     {
+        $organizationId = $this->organizationId($request);
+        $this->ensureSameOrganization($item->organization_id, $organizationId);
         $validated = $this->validateMovement($request);
 
-        DB::transaction(function () use ($item, $validated): void {
+        DB::transaction(function () use ($item, $validated, $organizationId): void {
             $quantity = (int) $validated['quantity'];
             $lockedItem = WarehouseItem::query()
+                ->where('organization_id', $organizationId)
                 ->whereKey($item->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -157,6 +186,7 @@ class WarehouseController extends Controller
 
             $lockedItem->decrement('quantity', $quantity);
             $lockedItem->movements()->create([
+                'organization_id' => $organizationId,
                 'type' => WarehouseMovement::TYPE_WRITE_OFF,
                 'quantity' => $quantity,
                 'comment' => $validated['comment'] ?? null,
@@ -177,7 +207,7 @@ class WarehouseController extends Controller
         ]);
     }
 
-    private function storeImage(Request $request): ?string
+    private function storeImage(Request $request, int $organizationId): ?string
     {
         $file = $request->file('image');
 
@@ -185,7 +215,7 @@ class WarehouseController extends Controller
             return null;
         }
 
-        $path = $file->store('warehouse-items', 'public');
+        $path = $file->store("organizations/{$organizationId}/warehouse-items", 'public');
 
         if ($path === false) {
             throw ValidationException::withMessages([

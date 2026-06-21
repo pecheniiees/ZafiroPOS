@@ -15,7 +15,13 @@ type PageKey =
     | 'warehouse'
     | 'reports_sales'
     | 'users'
-    | 'settings_access';
+    | 'settings_access'
+    | 'cafe_menu_cards'
+    | 'cafe_recipe_costing'
+    | 'cafe_floor_plan'
+    | 'clothing_assortment'
+    | 'clothing_sizes'
+    | 'clothing_collections';
 
 type RoleOption = {
     value: RoleKey;
@@ -27,6 +33,7 @@ type AccessPage = {
     title: string;
     description: string;
     path: string;
+    organization_types?: string[] | null;
 };
 
 type PermissionMatrix = Record<RoleKey, Record<PageKey, boolean>>;
