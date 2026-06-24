@@ -5,13 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\PosSale;
 use App\Models\PosShift;
 use App\Models\WarehouseItem;
-use App\Models\WarehouseMovement;
+use App\Services\PosSaleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -73,7 +71,7 @@ class PosController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PosSaleService $posSaleService): RedirectResponse
     {
         $organizationId = $this->organizationId($request);
 
@@ -90,125 +88,15 @@ class PosController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         ]);
 
-        $requestedItems = $this->collectRequestedItems($validated['items']);
-
-        if ($requestedItems === []) {
-            throw ValidationException::withMessages([
-                'items' => 'Добавьте товары в чек.',
-            ]);
-        }
-
-        $sale = DB::transaction(function () use ($request, $validated, $requestedItems, $organizationId): PosSale {
-            $shift = PosShift::query()
-                ->where('organization_id', $organizationId)
-                ->where('user_id', $request->user()?->getAuthIdentifier())
-                ->whereNull('closed_at')
-                ->lockForUpdate()
-                ->first();
-
-            if (! $shift instanceof PosShift) {
-                throw ValidationException::withMessages([
-                    'shift' => 'Откройте смену перед продажей.',
-                ]);
-            }
-
-            $items = WarehouseItem::query()
-                ->where('organization_id', $organizationId)
-                ->whereIn('id', array_keys($requestedItems))
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            $subtotal = 0.0;
-
-            foreach ($requestedItems as $itemId => $quantity) {
-                $item = $items->get($itemId);
-
-                if (! $item instanceof WarehouseItem) {
-                    throw ValidationException::withMessages([
-                        'items' => 'Один из товаров не найден.',
-                    ]);
-                }
-
-                if ($quantity > $item->quantity) {
-                    throw ValidationException::withMessages([
-                        'items' => "Недостаточно остатка: {$item->name}.",
-                    ]);
-                }
-
-                $subtotal += (float) $item->sale_price * $quantity;
-            }
-
-            $paymentMethod = (string) $validated['payment_method'];
-            $paidAmount = $paymentMethod === PosSale::PAYMENT_CASH
-                ? (float) ($validated['paid_amount'] ?? 0)
-                : $subtotal;
-
-            if ($paymentMethod === PosSale::PAYMENT_CASH && $paidAmount < $subtotal) {
-                throw ValidationException::withMessages([
-                    'paid_amount' => 'Внесенная сумма меньше суммы чека.',
-                ]);
-            }
-
-            $sale = PosSale::query()->create([
-                'organization_id' => $organizationId,
-                'user_id' => $request->user()?->getAuthIdentifier(),
-                'pos_shift_id' => $shift->id,
-                'number' => PosSale::makeNumberForOrganization($organizationId),
-                'payment_method' => $paymentMethod,
-                'subtotal_amount' => $subtotal,
-                'total_amount' => $subtotal,
-                'paid_amount' => $paidAmount,
-                'change_amount' => max(0, $paidAmount - $subtotal),
-            ]);
-
-            foreach ($requestedItems as $itemId => $quantity) {
-                $item = $items->get($itemId);
-
-                if (! $item instanceof WarehouseItem) {
-                    continue;
-                }
-
-                $unitPrice = (float) $item->sale_price;
-
-                $sale->items()->create([
-                    'warehouse_item_id' => $item->id,
-                    'item_name' => $item->name,
-                    'barcode' => $item->barcode,
-                    'quantity' => $quantity,
-                    'unit_price' => $unitPrice,
-                    'total_price' => $unitPrice * $quantity,
-                ]);
-
-                $item->decrement('quantity', $quantity);
-                $item->movements()->create([
-                    'organization_id' => $organizationId,
-                    'type' => WarehouseMovement::TYPE_WRITE_OFF,
-                    'quantity' => $quantity,
-                    'comment' => "Продажа {$sale->number}",
-                ]);
-            }
-
-            return $sale->load('items');
-        });
+        $sale = $posSaleService->createSale(
+            $organizationId,
+            $request->user()?->getAuthIdentifier(),
+            (string) $validated['payment_method'],
+            (float) ($validated['paid_amount'] ?? 0),
+            $validated['items'],
+        );
 
         return to_route('pos.index')->with('sale', $this->saleReceiptPayload($sale));
-    }
-
-    /**
-     * @param  array<int, array{id: int|string, quantity: int|string}>  $items
-     * @return array<int, int>
-     */
-    private function collectRequestedItems(array $items): array
-    {
-        $requestedItems = [];
-
-        foreach ($items as $item) {
-            $itemId = (int) $item['id'];
-            $requestedItems[$itemId] = ($requestedItems[$itemId] ?? 0) + (int) $item['quantity'];
-        }
-
-        return $requestedItems;
     }
 
     /**

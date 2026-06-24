@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\OrganizationController as AdminOrganizationController;
+use App\Http\Controllers\CafeFloorPlanController;
+use App\Http\Controllers\CafeMenuCardController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosShiftController;
 use App\Http\Controllers\SalesReportController;
@@ -132,17 +134,27 @@ Route::middleware(['auth', 'verified', 'organization'])->group(function () {
         Route::post('warehouse/{item}/write-off', [WarehouseController::class, 'writeOff'])->name('warehouse.write-off');
     });
 
-    Route::inertia('cafe/menu-cards', 'business/cafe/menu-cards')
-        ->middleware('page.access:'.AccessPages::CAFE_MENU_CARDS)
-        ->name('cafe.menu-cards');
+    Route::middleware('page.access:'.AccessPages::CAFE_MENU_CARDS)->group(function () {
+        Route::get('cafe/menu-cards', [CafeMenuCardController::class, 'index'])
+            ->name('cafe.menu-cards');
+        Route::post('cafe/menu-cards', [CafeMenuCardController::class, 'store'])
+            ->name('cafe.menu-cards.store');
+    });
 
     Route::inertia('cafe/recipe-costing', 'business/cafe/recipe-costing')
         ->middleware('page.access:'.AccessPages::CAFE_RECIPE_COSTING)
         ->name('cafe.recipe-costing');
 
-    Route::inertia('cafe/floor-plan', 'business/cafe/floor-plan')
-        ->middleware('page.access:'.AccessPages::CAFE_FLOOR_PLAN)
-        ->name('cafe.floor-plan');
+    Route::middleware('page.access:'.AccessPages::CAFE_FLOOR_PLAN)->group(function () {
+        Route::get('cafe/floor-plan', [CafeFloorPlanController::class, 'index'])
+            ->name('cafe.floor-plan');
+        Route::post('cafe/floor-plan/tables', [CafeFloorPlanController::class, 'store'])
+            ->name('cafe.floor-plan.tables.store');
+        Route::patch('cafe/floor-plan/tables/{table}', [CafeFloorPlanController::class, 'update'])
+            ->name('cafe.floor-plan.tables.update');
+        Route::post('cafe/floor-plan/tables/{table}/orders', [CafeFloorPlanController::class, 'storeOrder'])
+            ->name('cafe.floor-plan.tables.orders.store');
+    });
 
     Route::inertia('clothing/assortment', 'business/clothing/assortment')
         ->middleware('page.access:'.AccessPages::CLOTHING_ASSORTMENT)

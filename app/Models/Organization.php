@@ -121,6 +121,14 @@ class Organization extends Model
     }
 
     /**
+     * @return HasMany<CafeTable, $this>
+     */
+    public function cafeTables(): HasMany
+    {
+        return $this->hasMany(CafeTable::class);
+    }
+
+    /**
      * @return HasMany<WarehouseMovement, $this>
      */
     public function warehouseMovements(): HasMany

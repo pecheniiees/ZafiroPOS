@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $organization_id
  * @property int|null $user_id
  * @property int|null $pos_shift_id
+ * @property int|null $cafe_table_id
  * @property string $number
  * @property string $payment_method
  * @property string $subtotal_amount
@@ -22,7 +23,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['organization_id', 'user_id', 'pos_shift_id', 'number', 'payment_method', 'subtotal_amount', 'total_amount', 'paid_amount', 'change_amount'])]
+#[Fillable(['organization_id', 'user_id', 'pos_shift_id', 'cafe_table_id', 'number', 'payment_method', 'subtotal_amount', 'total_amount', 'paid_amount', 'change_amount'])]
 class PosSale extends Model
 {
     public const PAYMENT_CASH = 'cash';
@@ -68,6 +69,14 @@ class PosSale extends Model
     public function shift(): BelongsTo
     {
         return $this->belongsTo(PosShift::class, 'pos_shift_id');
+    }
+
+    /**
+     * @return BelongsTo<CafeTable, $this>
+     */
+    public function cafeTable(): BelongsTo
+    {
+        return $this->belongsTo(CafeTable::class);
     }
 
     /**
