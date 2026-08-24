@@ -4,6 +4,7 @@ use App\Http\Controllers\Settings\AccessController;
 use App\Http\Controllers\Settings\OrganizationController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\WhatsappController;
 use App\Support\AccessPages;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +44,19 @@ Route::middleware(['auth', 'verified', 'organization'])->group(function () {
     Route::patch('settings/access', [AccessController::class, 'update'])
         ->middleware('page.access:'.AccessPages::SETTINGS_ACCESS)
         ->name('access.update');
+
+    Route::get('settings/whatsapp', [WhatsappController::class, 'edit'])
+        ->middleware('page.access:'.AccessPages::SETTINGS_ACCESS)
+        ->name('settings.whatsapp.edit');
+
+    Route::patch('settings/whatsapp', [WhatsappController::class, 'update'])
+        ->middleware('page.access:'.AccessPages::SETTINGS_ACCESS)
+        ->name('settings.whatsapp.update');
+
+    Route::post('settings/whatsapp/atlas-number', [WhatsappController::class, 'connect'])
+        ->middleware('page.access:'.AccessPages::SETTINGS_ACCESS)
+        ->name('settings.whatsapp.atlas-number');
+
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

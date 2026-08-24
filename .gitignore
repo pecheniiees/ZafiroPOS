@@ -7,6 +7,8 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/app/whatsapp-web
+/services/whatsapp-web/node_modules
 /resources/js/actions
 /resources/js/routes
 /resources/js/wayfinder

@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: AtlasPOS WhatsApp Gateway API
+  version: 1.0.0
+servers:
+  - url: https://gateway.example/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /messages:
+    get:
+      summary: Message history
+      parameters:
+        - {name: phone, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, accepted, sent, delivered, read, failed]}}
+        - {name: type, in: query, schema: {type: string}}
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+      responses:
+        '200': {description: Paginated messages}
+        '401': {description: Invalid or revoked API key}
+    post:
+      summary: Send text or media message
+      parameters:
+        - {name: Idempotency-Key, in: header, schema: {type: string, maxLength: 255}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, type]
+              properties:
+                phone: {type: string, pattern: '^\\d{7,20}$'}
+                type: {type: string, enum: [text, image, document, audio, video]}
+                text: {type: object, properties: {body: {type: string}}}
+                image: {$ref: '#/components/schemas/Media'}
+                document: {$ref: '#/components/schemas/Media'}
+                audio: {$ref: '#/components/schemas/Media'}
+                video: {$ref: '#/components/schemas/Media'}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        '422': {description: Validation error}
+        '429': {description: Rate limit exceeded}
+  /messages/template:
+    post:
+      summary: Send approved template
+      parameters:
+        - {name: Idempotency-Key, in: header, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, template, language]
+              properties:
+                phone: {type: string}
+                template: {type: string}
+                language: {type: string}
+                parameters: {type: array, items: {type: string}}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+  /messages/{id}:
+    get:
+      summary: Get a message and status history
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Message}
+        '404': {description: Message not found}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  schemas:
+    Media:
+      type: object
+      required: [link]
+      properties:
+        link: {type: string, format: uri}
+        caption: {type: string}
+        filename: {type: string}
+  responses:
+    Accepted:
+      description: Queued for Meta delivery
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: {type: boolean}
+              message_id: {type: string, format: uuid}
+              provider_message_id: {type: [string, 'null']}
+              status: {type: string}

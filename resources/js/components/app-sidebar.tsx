@@ -8,6 +8,7 @@ import {
     FolderGit2,
     LayoutGrid,
     Map,
+    MessageCircle,
     Ruler,
     Settings,
     Shirt,
@@ -111,6 +112,11 @@ const mainNavItems: ProtectedNavItem[] = [
         icon: Tags,
         access: 'clothing_collections',
         organizationTypes: ['clothing_store'],
+    },
+    {
+        title: 'WhatsApp',
+        href: '/whatsapp',
+        icon: MessageCircle,
     },
     {
         title: 'Отчеты',

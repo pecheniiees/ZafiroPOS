@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Building2, ShieldCheck } from 'lucide-react';
+import { Building2, MessageCircle, ShieldCheck } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,12 @@ const sidebarNavItems: ProtectedNavItem[] = [
         title: 'Организация',
         href: '/settings/organization',
         icon: Building2,
+        access: 'settings_access',
+    },
+    {
+        title: 'WhatsApp',
+        href: '/settings/whatsapp',
+        icon: MessageCircle,
         access: 'settings_access',
     },
     {

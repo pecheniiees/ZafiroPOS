@@ -5,6 +5,7 @@ import {
     Folder,
     LayoutGrid,
     Menu,
+    MessageCircle,
     Search,
     Settings,
     ShoppingCart,
@@ -83,6 +84,11 @@ const mainNavItems: ProtectedNavItem[] = [
         href: '/warehouse',
         icon: Warehouse,
         access: 'warehouse',
+    },
+    {
+        title: 'WhatsApp',
+        href: '/whatsapp',
+        icon: MessageCircle,
     },
     {
         title: 'Отчеты',

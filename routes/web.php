@@ -8,6 +8,7 @@ use App\Http\Controllers\PosShiftController;
 use App\Http\Controllers\SalesReportController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\WhatsappInboxController;
 use App\Models\PosSale;
 use App\Models\PosShift;
 use App\Models\User;
@@ -107,6 +108,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified', 'organization'])->group(function () {
+    Route::get('whatsapp', [WhatsappInboxController::class, 'index'])->name('whatsapp.index');
+    Route::post('whatsapp/{conversation}/messages', [WhatsappInboxController::class, 'send'])->name('whatsapp.messages.send');
+
     Route::middleware('page.access:'.AccessPages::POS)->group(function () {
         Route::get('pos', [PosController::class, 'index'])->name('pos.index');
         Route::post('pos/sales', [PosController::class, 'store'])->name('pos.sales.store');

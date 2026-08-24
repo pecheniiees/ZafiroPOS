@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -158,6 +159,11 @@ class Organization extends Model
     public function rolePageAccesses(): HasMany
     {
         return $this->hasMany(RolePageAccess::class);
+    }
+
+    public function whatsappSetting(): HasOne
+    {
+        return $this->hasOne(OrganizationWhatsappSetting::class);
     }
 
     /**
